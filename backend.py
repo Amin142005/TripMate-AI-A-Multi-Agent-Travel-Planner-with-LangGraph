@@ -1,6 +1,8 @@
 import os 
 import certifi
 from dotenv import load_dotenv
+import sqlite3
+from langgraph.checkpoint.sqlite import SqliteSaver
 
 load_dotenv()
 
@@ -48,7 +50,7 @@ if not GROQ_API_KEY:
 # =========================
 
 llm = ChatGroq(
-    model="llama-3.3-70b-versatile",
+    model="openai/gpt-oss-20b",
     api_key=GROQ_API_KEY
 )
 
@@ -202,16 +204,9 @@ graph.add_edge("final_agent", END)
 # =========================
 # PostgreSQL Checkpointer
 # =========================
-DATABASE_URL = get_database_url()
+conn =sqlite3.connect("checkpoint.db",check_same_thread=False)
 
-_conn = psycopg.connect(
-    DATABASE_URL,
-    autocommit=True,
-    row_factory=dict_row
-)
-
-checkpointer = PostgresSaver(_conn)
-checkpointer.setup()
+checkpointer = SqliteSaver(conn)
 
 travel_graph = graph.compile(checkpointer=checkpointer)
 
