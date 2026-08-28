@@ -3,17 +3,18 @@ import certifi
 from dotenv import load_dotenv
 import sqlite3
 from langgraph.checkpoint.sqlite import SqliteSaver
-
+ 
 load_dotenv()
 
-
+import asyncio
 from typing import TypedDict, Annotated
 import operator
 import uuid
-
+from psycopg import connect
 import psycopg
 from psycopg.rows import dict_row
-
+from psycopg_pool import ConnectionPool
+#from psycopg import Connection
 from langgraph.graph import StateGraph, START, END
 from langgraph.checkpoint.postgres import PostgresSaver
 from langchain_core.messages import (
@@ -23,9 +24,9 @@ from langchain_core.messages import (
     SystemMessage,
 )
 from langchain_groq import ChatGroq
-from tools.tavily_tool import tavily_search
+#from tools.tavily_tool import tavily_search
 from tools.flight_tool import search_flights
-
+from mcp_client_test import tavily_mcp_search
 
 
 def get_database_url():
@@ -91,8 +92,8 @@ def flight_agent(state: TravelState):
 
 def hotel_agent(state: TravelState):
     query = f"Best hotels for {state['user_query']}"
-    hotel_results = tavily_search(query)
-
+    #hotel_results = tavily_search(query)
+    hotel_results = asyncio.run(tavily_mcp_search(query))
     return {
         "hotel_results": hotel_results,
         "messages": [
@@ -204,12 +205,19 @@ graph.add_edge("final_agent", END)
 # =========================
 # PostgreSQL Checkpointer
 # =========================
-conn =sqlite3.connect("checkpoint.db",check_same_thread=False)
 
-checkpointer = SqliteSaver(conn)
+
+database_url=get_database_url()
+
+
+pool= ConnectionPool(conninfo= database_url , max_size= 20 , kwargs= {"autocommit": True})
+
+with pool.connection() as conn:
+    checkpointer = PostgresSaver(conn)
+    checkpointer.setup()
+
 
 travel_graph = graph.compile(checkpointer=checkpointer)
-
 
 
 # =========================
